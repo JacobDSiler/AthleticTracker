@@ -101,3 +101,24 @@ test('weekday reminders pick the next matching day', () => {
   const wed = G.nextOccurrence([2, 4], '07:30', mon); assert.equal(wed.getDate(), 2);
   assert.equal(G.nextOccurrence([], '07:30', mon), null);
 });
+
+test('time budget keeps essentials, drops optional work first, never tier 1', () => {
+  const t = G.DATA.TPL.find(x => x.id === 'squat-scap'), pf = {};
+  const full = G.fitTpl(t, 0, pf); assert.equal(full.length, t.ex.length);
+  const f45 = G.fitTpl(t, 45, pf), ids = f45.map(x => x.id);
+  assert.ok(f45.mins <= 45); assert.ok(ids.includes('squat') && ids.includes('facepull') && ids.includes('csrow') && ids.includes('bandpa'));
+  assert.ok(!ids.includes('calf') && !ids.includes('pallof') && !ids.includes('yraise'));
+  const f30 = G.fitTpl(t, 30, pf); assert.ok(f30.mins <= 32); assert.ok(f30.map(x => x.id).includes('squat'));
+  const f10 = G.fitTpl(t, 10, pf); assert.ok(f10.map(x => x.id).includes('squat'), 'tier 1 is never dropped'); assert.ok(f10.every(x => x.sets >= 2));
+});
+
+test('remembered rest per exercise overrides the default and changes the time estimate', () => {
+  const sq = G.byId('squat');
+  assert.equal(G.restFor(sq, {}), 150); assert.equal(G.restFor(sq, { rest: { squat: 90 } }), 90);
+  assert.ok(G.estMins(sq, 4, { rest: { squat: 60 } }) < G.estMins(sq, 4, {}));
+});
+
+test('unit conversion rounds sensibly and leaves blanks alone', () => {
+  assert.equal(G.convertWeight(82.5, 'kg', 'lb'), 182); assert.equal(G.convertWeight(185, 'lb', 'kg'), 84);
+  assert.equal(G.convertWeight(0, 'kg', 'lb'), 0); assert.equal(G.convertWeight(null, 'kg', 'lb'), null); assert.equal(G.convertWeight(50, 'kg', 'kg'), 50);
+});
