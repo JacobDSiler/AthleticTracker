@@ -57,7 +57,7 @@ if ($bad.Count -gt 0) {
 # 1b. Test gate: the nutrition/training engine has unit tests; never publish a broken calculator.
 if (-not $env:FD_SKIP_TESTS -and (Test-Path (Join-Path $repo 'test\engine.test.mjs')) -and (Get-Command node -ErrorAction SilentlyContinue)) {
     Log 'Running engine tests...'
-    $t = & node --test test/engine.test.mjs 2>&1
+    $t = & node --test test/engine.test.mjs test/gym.test.mjs 2>&1
     if ($LASTEXITCODE -ne 0) {
         foreach ($l in ($t | Select-Object -Last 25)) { Log ('  test: ' + "$l".Trim()) 'Red' }
         Log 'TESTS FAILED - nothing was pushed. Fix the failure (or set FD_SKIP_TESTS=1) and push again.' 'Red'

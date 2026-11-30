@@ -10,7 +10,7 @@ const www = resolve(here, '..', 'www');
 rmSync(www, { recursive: true, force: true });
 mkdirSync(www, { recursive: true });
 
-const files = ['index.html', 'fd-data.js', 'fd-engine.js', 'fd-app.js', 'manifest.json', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
+const files = ['index.html', 'fd-data.js', 'fd-engine.js', 'fd-app.js', 'fd-gym-data.js', 'fd-gym.js', 'manifest.json', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 for (const f of files) {
   const src = resolve(root, f);
   if (!existsSync(src)) throw new Error('Missing required web file: ' + f);

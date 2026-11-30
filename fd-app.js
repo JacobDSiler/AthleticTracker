@@ -52,7 +52,7 @@
     scan: { b64: null, mime: null, items: [], step: 'upload', err: '' }, coach: '', coachBusy: false, notifTimers: [] };
 
   // ---------- shell ----------
-  var TABS = [['today', '📊 Today'], ['log', '🍗 Log'], ['meals', '🍽️ Meals'], ['train', '🏋️ Train'], ['progress', '📈 Progress'], ['me', '👪 Family'], ['coach', '🤖 Coach']];
+  var TABS = [['today', '📊 Today'], ['log', '🍗 Log'], ['meals', '🍽️ Meals'], ['gym', '🏋️ Gym'], ['train', '📋 Plan'], ['progress', '📈 Progress'], ['me', '👪 Family'], ['coach', '🤖 Coach']];
   function renderShell() {
     $('tabs').innerHTML = TABS.map(function (t) { return '<button class="tab-btn' + (UI.tab === t[0] ? ' active' : '') + '" data-act="tab" data-v="' + t[0] + '">' + t[1] + '</button>'; }).join('');
     var sel = '<select id="profSel" class="prof-sel" aria-label="Active person">' + DB.profiles.map(function (p) { return '<option value="' + p.id + '"' + (P() && P().id === p.id ? ' selected' : '') + '>' + esc((p.emoji || '🙂') + ' ' + p.name) + '</option>'; }).join('') + '<option value="__new">＋ Add person</option></select>';
@@ -73,11 +73,12 @@
   function setTab(t) { UI.tab = t; render(); window.scrollTo(0, 0); }
   function render() {
     renderShell();
-    var views = { today: vToday, log: vLog, meals: vMeals, train: vTrain, progress: vProgress, me: vMe, coach: vCoach };
+    var views = { today: vToday, log: vLog, meals: vMeals, train: vTrain, gym: function () { return window.FD_GYM ? window.FD_GYM.view() : '<div class="empty-text">Loading Gym…</div>'; }, progress: vProgress, me: vMe, coach: vCoach };
     var el = $('view');
     if (!DB.profiles.length && UI.tab !== 'me' && UI.tab !== 'coach') { UI.tab = 'me'; renderShell(); }
     el.innerHTML = views[UI.tab]();
     if (UI.tab === 'log') afterLog();
+    if (UI.tab === 'gym' && window.FD_GYM && window.FD_GYM.after) window.FD_GYM.after();
   }
 
   // ---------- TODAY ----------
@@ -505,6 +506,7 @@
       if (!DB.notif.enabled || UI.nativePerm !== 'granted') return;
       var list = [];
       DB.notif.meals.forEach(function (m, i) { if (!m.enabled) return; var pr = m.time.split(':'); list.push({ id: 1000 + i, title: '⚡ ' + m.name + ' time!', body: 'Time to log ' + m.name + ' in ' + APP + '.', schedule: { on: { hour: +pr[0], minute: +pr[1] }, allowWhileIdle: true }, smallIcon: 'ic_stat_notify' }); });
+      try { if (window.FD_GYM && window.FD_GYM.nativeReminders) list = list.concat(window.FD_GYM.nativeReminders()); } catch (e) {}
       if (list.length) await ln.schedule({ notifications: list });
     } catch (e) {}
   }
@@ -519,6 +521,7 @@
       if (nx <= now) nx.setDate(nx.getDate() + 1);
       UI.notifTimers.push(setTimeout(function () { fire(m.name); UI.notifTimers.push(setInterval(function () { fire(m.name); }, 86400000)); }, nx - now));
     });
+    try { if (window.FD_GYM && window.FD_GYM.webReminders) window.FD_GYM.webReminders().forEach(function (r) { UI.notifTimers.push(setTimeout(function () { try { new Notification(r.title, { body: r.body }); } catch (e) {} schedule(); }, r.ms)); }); } catch (e) {}
   }
   function fire(name) {
     var ln = nativeLN();
@@ -659,5 +662,5 @@
     if (ln0) { ln0.checkPermissions().then(function (r) { UI.nativePerm = r.display === 'granted' ? 'granted' : r.display === 'denied' ? 'denied' : 'default'; schedule(); }).catch(function () { schedule(); }); } else schedule();
     if ('serviceWorker' in navigator && /^https?:/.test(location.protocol) && !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())) { navigator.serviceWorker.register('sw.js').catch(function () {}); }
   });
-  window.FD_UI = { DB: function () { return DB; }, render: render, ACT: ACT, UI: UI };
+  window.FD_UI = { DB: function () { return DB; }, render: render, ACT: ACT, UI: UI, P: P, E: E, D: D, esc: esc, save: save, toast: toast, today: today, wUnit: wUnit, schedule: schedule, setTab: setTab };
 })();

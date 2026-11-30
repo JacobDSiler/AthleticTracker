@@ -43,7 +43,7 @@ jobs:
           cache-dependency-path: native/package-lock.json
 
       - name: Engine tests
-        run: node --test test/engine.test.mjs
+        run: node --test test/engine.test.mjs test/gym.test.mjs
 
       - name: Show toolchain
         run: xcodebuild -version

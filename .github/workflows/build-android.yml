@@ -53,7 +53,7 @@ jobs:
       - uses: android-actions/setup-android@v3
 
       - name: Engine tests
-        run: node --test test/engine.test.mjs
+        run: node --test test/engine.test.mjs test/gym.test.mjs
 
       - name: Work out version
         id: ver
