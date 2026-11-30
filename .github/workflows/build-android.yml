@@ -51,6 +51,8 @@ jobs:
           java-version: 21
 
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
       - name: Engine tests
         run: node --test test/engine.test.mjs test/gym.test.mjs
