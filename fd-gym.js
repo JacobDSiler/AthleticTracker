@@ -37,7 +37,7 @@
     var inc = incFor(ex, unit), ls = last && last.sets ? last.sets.filter(function (s) { return +s.r > 0; }) : [];
     if (!ls.length) {
       var first = ex.k === 'w' ? (isBW(ex) ? 'First time: start with bodyweight (0 added) and see how many clean reps you get.' : 'First time: choose a weight you could lift for about ' + (ex.hi + 2) + ' clean reps, then stop 2-3 reps short of failure.')
-        : ex.k === 't' ? 'First time: hold until your form starts to slip, stopping around ' + ex.lo + ' seconds.' : 'First time: do clean reps and stop 2 short of failure.';
+        : ex.k === 't' ? 'First time: hold until your form starts to slip, stopping around ' + ex.lo + ' seconds.' : ex.mod === 'prehab' ? 'First time: go light and slow. Quality over quantity, and stop short of any pain.' : 'First time: do clean reps and stop 2 short of failure.';
       var fs = []; for (var q = 0; q < ex.sets; q++) fs.push({ w: ex.k === 'w' ? (isBW(ex) ? 0 : null) : 0, r: ex.lo });
       return { sets: fs, note: first, first: true, bump: false, level: false };
     }
@@ -79,7 +79,7 @@
   }
   // Ranked template suggestions: the session whose muscle groups have waited longest.
   function recommend(hist, now) {
-    return D.TPL.filter(function (t) { return t.mins >= 30; }).map(function (t, i) {
+    return D.TPL.filter(function (t) { return t.mins >= 30 && !t.aux; }).map(function (t, i) {
       var uniq = t.grps.filter(function (g, j) { return t.grps.indexOf(g) === j; });
       var score = uniq.reduce(function (a, g) { return a + Math.min(14, daysSinceGroup(hist, g, now)); }, 0) / uniq.length;
       return { tpl: t, score: score, idx: i, why: uniq.map(function (g) { var d = daysSinceGroup(hist, g, now); return D.GRP[g] + ': ' + (d >= 99 ? 'not logged yet' : d < 1 ? 'today' : Math.round(d) + 'd ago'); }).join(' · ') };
@@ -101,7 +101,7 @@
     return best;
   }
   function restFor(ex, prefs) { var r = prefs && prefs.rest && prefs.rest[ex.id]; return r > 0 ? +r : ex.rest; }
-  function estMins(ex, sets, prefs) { return sets * (40 + restFor(ex, prefs)) / 60; }
+  function estMins(ex, sets, prefs) { return sets * ((ex.mod === 'prehab' ? 25 : 40) + restFor(ex, prefs)) / 60; }
   // Fit a list of {id, sets, tier} into a time budget (minutes). Drops the lowest-priority (highest tier, latest) exercises first,
   // never drops tier 1, then trims sets (never below 2) as a last resort. budget falsy = no limit.
   function fitList(items, budget, prefs) {
@@ -118,7 +118,13 @@
     if (w == null || w === '' || from === to) return w; w = +w; if (!(w > 0)) return w;
     return to === 'lb' ? Math.round(w * 2.20462 * 2) / 2 : Math.round(w / 2.20462 * 4) / 4;
   }
-  var api = { restFor: restFor, estMins: estMins, fitList: fitList, fitTpl: fitTpl, convertWeight: convertWeight, DATA: D, byId: byId, incFor: incFor, isBW: isBW, est1rm: est1rm, lastOf: lastOf, suggest: suggest, daysSinceGroup: daysSinceGroup, recommend: recommend, fmtSets: fmtSets, ago: ago, fmtClock: fmtClock, nextOccurrence: nextOccurrence, roundTo: roundTo };
+  // When did you last do (most of) this template? An entry counts if it contains at least half of the template's tier-1 exercises.
+  function lastTplTs(hist, tpl) {
+    var core = tpl.ex.filter(function (i) { return i[2] === 1; }).map(function (i) { return i[0]; }), best = 0;
+    (hist || []).forEach(function (h) { var have = h.ex.map(function (e) { return e.id; }), n = core.filter(function (id) { return have.indexOf(id) >= 0; }).length; if (core.length && n * 2 >= core.length && h.ts > best) best = h.ts; });
+    return best || null;
+  }
+  var api = { lastTplTs: lastTplTs, restFor: restFor, estMins: estMins, fitList: fitList, fitTpl: fitTpl, convertWeight: convertWeight, DATA: D, byId: byId, incFor: incFor, isBW: isBW, est1rm: est1rm, lastOf: lastOf, suggest: suggest, daysSinceGroup: daysSinceGroup, recommend: recommend, fmtSets: fmtSets, ago: ago, fmtClock: fmtClock, nextOccurrence: nextOccurrence, roundTo: roundTo };
   if (isNode || typeof window === 'undefined') return api;
 
   // ---------- UI ----------
@@ -127,6 +133,7 @@
   var R = null, AC = null, WL = null;
 
   function esc(s) { return A.esc(s); }
+  function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
   function gdb() { var d = A.DB(); var g = d.gym = d.gym || {}; g.hist = g.hist || {}; g.act = g.act || {}; g.routines = g.routines || {}; g.prefs = g.prefs || { sound: true }; return g; }
   function pid() { var p = A.P(); return p ? p.id : null; }
   function hist() { return gdb().hist[pid()] || []; }
@@ -194,7 +201,7 @@
       var mine = Math.max.apply(null, sets.map(function (s) { return est1rm(s.w, s.r); })); if (best > 0 && mine > best * 1.005) prs.push(byId(e.id).n);
     });
     if (!out.length) { A.toast('Tick ✓ at least one set first'); return; }
-    var G = gdb(), rec = { ts: now, d: A.today(), name: a.name, mins: Math.max(1, Math.round((now - a.start) / 60000)), ex: out };
+    var G = gdb(), rec = { ts: now, d: A.today(), name: a.name, tpl: a.tpl || null, mins: Math.max(1, Math.round((now - a.start) / 60000)), ex: out };
     G.hist[pid()] = (G.hist[pid()] || []).concat([rec]).slice(-300);
     var D2 = A.DB(); D2.workouts[pid()] = (D2.workouts[pid()] || []).concat([{ d: rec.d, name: rec.name, ex: out.map(function (o) { return { id: o.id, name: byId(o.id).n, sets: o.sets }; }) }]).slice(-80);
     delete G.act[pid()]; save(); restStop(); wakeOff(); S.view = 'home';
@@ -225,6 +232,7 @@
       h += '<div class="gy-btnrow"><button class="btn-pill" data-act="gymAddSet" data-ei="' + ei + '">＋ Set</button><button class="btn-pill" data-act="gymDelSet" data-ei="' + ei + '">− Set</button><button class="btn-pill" style="margin-left:auto;background:#3b1111;color:#f87171" data-act="gymDelEx" data-ei="' + ei + '">Remove</button></div></div>';
     });
     h += '<button class="btn-secondary" data-act="gymPick" style="margin-bottom:10px">＋ Add exercise</button>' +
+      (isYouth(A.P()) ? '' : '<div class="card"><div class="tiny muted" style="margin-bottom:6px">Add a 10-minute bulletproofing block (rotator cuff, hips, elbows)</div><div class="gy-btnrow">' + D.TPL.filter(function (t) { return t.aux; }).map(function (t) { return '<button class="btn-pill" data-act="gymAddAux" data-v="' + t.id + '" data-m="10">＋ ' + esc(t.short) + '</button>'; }).join('') + '</div></div>') +
       '<div class="card"><div class="tiny muted" style="margin-bottom:6px">Free rest timer</div><div class="gy-btnrow">' + [30, 60, 90, 120, 180].map(function (s) { return '<button class="btn-pill" data-act="gymRest" data-v="' + s + '">' + fmtClock(s) + '</button>'; }).join('') + '<label class="tiny muted" style="margin-left:auto"><input type="checkbox" data-gp="sound"' + (gdb().prefs.sound === false ? '' : ' checked') + '/> sound</label></div></div>' +
       '<button class="btn-primary" data-act="gymFinish">✅ Finish & save workout</button>' +
       '<div class="gy-btnrow" style="margin-top:10px"><button class="btn-secondary" data-act="gymSaveRoutine" data-v="act">💾 Save as routine</button><button class="btn-secondary" data-act="gymDiscard" style="color:#f87171">Discard</button></div>';
@@ -291,9 +299,16 @@
       }).join('') + (A.DB().notif.enabled ? '' : '<div class="tiny muted" style="margin-bottom:10px">To get workout reminders, switch notifications on under Family › Reminders.</div>');
     }
     h += '<div class="section-label">Workouts</div>';
-    D.TPL.filter(function (t) { return !youth || t.id.indexOf('cali') === 0 || t.id === 'prehab-10'; }).forEach(function (t) {
+    D.TPL.filter(function (t) { return !t.aux && (!youth || t.id.indexOf('cali') === 0 || t.id === 'prehab-10'); }).forEach(function (t) {
       h += '<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><b>' + esc(t.name) + '</b><span class="muted tiny">~' + fitTpl(t, minsPref(), gdb().prefs).mins + ' min</span></div><div class="tiny muted" style="margin:4px 0 8px">' + esc(t.blurb) + '</div><div class="gy-btnrow"><button class="btn-primary" style="padding:9px;flex:2" data-act="gymStartTpl" data-v="' + t.id + '">Start</button><button class="btn-secondary" style="padding:9px" data-act="gymSaveRoutine" data-v="' + t.id + '">Save as routine</button></div></div>';
     });
+    if (!youth) {
+      h += '<div class="section-label" style="margin-top:6px">Bulletproofing (auxiliary)</div><div class="note">The small muscles and joints that are rarely trained and often injured: rotator cuff, lower traps, serratus, neck, forearms, glute medius and shins. Do a short block after any session (tap "Add" inside a workout) or a full session on a rest day. Light loads, slow reps, never into sharp pain.</div>';
+      D.TPL.filter(function (t) { return t.aux; }).forEach(function (t) {
+        var lt = lastTplTs(hist(), t), ft = fitTpl(t, 0, gdb().prefs);
+        h += '<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><b>' + esc(cap(t.name.replace('Bulletproof auxiliary: ', ''))) + '</b><span class="muted tiny">~' + ft.mins + ' min</span></div><div class="tiny muted" style="margin:4px 0">' + esc(t.blurb) + '</div><div class="tiny muted" style="margin-bottom:6px">' + (lt ? 'Last done ' + ago(lt, now) : 'Not done yet') + '</div><div class="tiny muted" style="margin-bottom:8px;line-height:1.6">' + t.ex.map(function (i) { return esc(byId(i[0]).n); }).join(' · ') + '</div><div class="gy-btnrow"><button class="btn-primary" style="padding:9px;flex:2" data-act="gymStartTpl" data-v="' + t.id + '" data-full="1">Start</button><button class="btn-secondary" style="padding:9px" data-act="gymSaveRoutine" data-v="' + t.id + '">Save as routine</button></div></div>';
+      });
+    }
     h += '<div class="row2"><button class="btn-secondary" data-act="gymStartEmpty">＋ Empty workout</button><button class="btn-secondary" data-act="gymLib">📚 Exercise library</button></div>';
     var hh = hist().slice(-5).reverse();
     if (hh.length) h += '<div class="section-label" style="margin-top:14px">Recent</div><div class="card">' + hh.map(function (w) { return '<div class="meal-food"><span style="flex:1">' + esc(w.name) + '</span><span class="meal-food-macros">' + esc(w.d) + ' · ' + w.ex.length + ' ex · ' + w.mins + ' min</span></div>'; }).join('') + '</div>';
@@ -333,7 +348,7 @@
     gymEx: function (b) { S.exId = b.dataset.v; S.view = 'ex'; A.render(); window.scrollTo(0, 0); },
     gymStartTpl: function (b) {
       var t = tplById(b.dataset.v); if (act() && !window.confirm('Replace the workout in progress?')) return;
-      var f = fitTpl(t, minsPref(), gdb().prefs); startFromList(t.name, t.id, f.map(function (x) { return [x.id, x.sets, x.tier]; }));
+      var f = fitTpl(t, b.dataset.full ? 0 : minsPref(), gdb().prefs); startFromList(t.name, t.id, f.map(function (x) { return [x.id, x.sets, x.tier]; }));
       if (f.length < t.ex.length) A.toast('Fitted to about ' + f.mins + ' min');
     },
     gymMins: function (b) { gdb().prefs.mins = +b.dataset.v; save(); A.render(); },
@@ -365,6 +380,16 @@
     gymAddSet: function (b) { var a = act(), e = a.ex[+b.dataset.ei], l = e.sets[e.sets.length - 1] || { w: null, r: byId(e.id).lo }; e.sets.push({ w: l.w, r: l.r, done: false }); save(); A.render(); },
     gymDelSet: function (b) { var e = act().ex[+b.dataset.ei]; if (e.sets.length > 1) { e.sets.pop(); save(); A.render(); } },
     gymDelEx: function (b) { var a = act(); a.ex.splice(+b.dataset.ei, 1); save(); A.render(); },
+    gymAddAux: function (b) {
+      var a = act(); if (!a) return; var t = tplById(b.dataset.v), f = fitTpl(t, +b.dataset.m || 10, gdb().prefs), have = {}, n = 0;
+      a.ex.forEach(function (e) { have[e.id] = 1; });
+      f.forEach(function (x) {
+        if (have[x.id]) return; var e = buildEx(x.id), ex = byId(x.id); e.tier = 3;
+        while (e.sets.length < x.sets) e.sets.push({ w: e.sets.length ? e.sets[e.sets.length - 1].w : null, r: ex.lo, done: false }); while (e.sets.length > x.sets) e.sets.pop();
+        a.ex.push(e); n++;
+      });
+      save(); A.toast(n ? 'Added ' + t.short + ' block: ' + n + ' exercises, about ' + f.mins + ' min' : 'Those exercises are already in this workout'); A.render();
+    },
     gymFinish: finish,
     gymDiscard: function () { if (!window.confirm('Discard this workout without saving?')) return; delete gdb().act[pid()]; save(); restStop(); wakeOff(); S.view = 'home'; A.render(); },
     gymRest: function (b) { restStart(+b.dataset.v, 'Rest'); },

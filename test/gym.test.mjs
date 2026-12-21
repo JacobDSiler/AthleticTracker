@@ -122,3 +122,22 @@ test('unit conversion rounds sensibly and leaves blanks alone', () => {
   assert.equal(G.convertWeight(82.5, 'kg', 'lb'), 182); assert.equal(G.convertWeight(185, 'lb', 'kg'), 84);
   assert.equal(G.convertWeight(0, 'kg', 'lb'), 0); assert.equal(G.convertWeight(null, 'kg', 'lb'), null); assert.equal(G.convertWeight(50, 'kg', 'kg'), 50);
 });
+
+test('bulletproofing templates: valid, auxiliary, excluded from daily suggestions, fit into a 10 minute block', () => {
+  const aux = G.DATA.TPL.filter(t => t.aux);
+  assert.equal(aux.length, 3);
+  const ids = G.DATA.TPL.map(t => t.id); assert.ok(ids.includes('bulletproof') && ids.includes('bulletproof-hips') && ids.includes('bulletproof-arms'));
+  assert.ok(G.recommend([], NOW).every(r => !r.tpl.aux));
+  const shoulders = G.DATA.TPL.find(t => t.id === 'bulletproof').ex.map(i => i[0]);
+  for (const need of ['sler', 'bandir', 'yraise', 'ttraise', 'scappush', 'facepull', 'wallslide']) assert.ok(shoulders.includes(need), need);
+  for (const t of aux) { const f = G.fitTpl(t, 10, {}); assert.ok(f.length >= 3 && f.mins <= 11, t.id + ' ' + f.mins); assert.equal(f.filter(x => x.tier === 1).length, t.ex.filter(i => i[2] === 1).length, t.id + ' keeps every tier 1 exercise'); }
+  for (const id of ['sler', 'bandir', 'ttraise', 'chintuck', 'neckiso', 'wristext', 'wristflex', 'revcurl', 'pronsup', 'sidehip', 'tke', 'tibraise', 'stepdown', 'seatcalf']) { const e = G.byId(id); assert.ok(e && e.mod === 'prehab' && e.cues.length >= 3, id); }
+});
+
+test('lastTplTs recognises a completed auxiliary session by its core exercises', () => {
+  const t = G.DATA.TPL.find(x => x.id === 'bulletproof');
+  assert.equal(G.lastTplTs([], t), null);
+  const done = [{ ts: 111, ex: ['wallslide', 'sler', 'yraise', 'scappush', 'facepull'].map(id => ({ id, sets: [{ w: 0, r: 10 }] })) }];
+  assert.equal(G.lastTplTs(done, t), 111);
+  assert.equal(G.lastTplTs([{ ts: 5, ex: [{ id: 'squat', sets: [{ w: 100, r: 5 }] }] }], t), null);
+});
